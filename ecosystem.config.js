@@ -1,0 +1,1 @@
+module.exports = {apps: [{name: 'homma-backend',script: './backend/start_dashboard.py',interpreter: 'python3',env: {NODE_ENV: 'production',PORT: 8000}}, {name: 'homma-frontend',script: 'serve',args: ['-s', 'frontend/dist', '-l', '3000'],env: {PM2_SERVE_PORT: 3000}}]};

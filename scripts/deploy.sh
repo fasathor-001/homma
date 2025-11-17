@@ -1,0 +1,1 @@
+#!/bin/bashecho "🚀 Deploying Homma Trading Bot..."# Backend setupcd backendpip3 install -r requirements.txt# Frontend setup  cd ../frontendnpm installnpm run build# Start with PM2cd ..pm2 start ecosystem.config.jsecho "✅ Homma Trading Bot deployed successfully!"echo "📊 Backend: http://localhost:8000"echo "🎛️  Frontend: http://localhost:3000"

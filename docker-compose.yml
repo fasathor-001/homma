@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  homma-trading-bot:
+    build: .
+    container_name: homma-trading-bot
+    restart: unless-stopped
+    ports:
+      - "8050:8050"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./security:/app/security
+      - ./.env.production:/app/.env.production:ro
+    environment:
+      - NODE_ENV=production
+    networks:
+      - homma-network
+    healthcheck:
+      test: ["CMD", "python", "scripts/health_check.py"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  redis:
+    image: redis:7-alpine
+    container_name: homma-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - homma-network
+    command: redis-server --appendonly yes
+
+  nginx:
+    image: nginx:alpine
+    container_name: homma-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - homma-trading-bot
+    networks:
+      - homma-network
+
+volumes:
+  redis_data:
+    driver: local
+
+networks:
+  homma-network:
+    driver: bridge

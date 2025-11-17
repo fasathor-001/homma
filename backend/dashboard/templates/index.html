@@ -1,0 +1,431 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Homma AI Trading Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.socket.io/4.5.0/socket.io.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            color: #f8fafc;
+            min-height: 100vh;
+        }
+        .header { 
+            background: rgba(30, 41, 59, 0.95);
+            padding: 20px;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header h1 { 
+            color: #60a5fa;
+            font-size: 1.8em;
+        }
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .status-badge {
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+        .status-running { background: #10b981; }
+        .status-stopped { background: #ef4444; }
+        .status-emergency { background: #dc2626; animation: pulse 2s infinite; }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.7; }
+            100% { opacity: 1; }
+        }
+        .container { 
+            max-width: 1400px; 
+            margin: 0 auto; 
+            padding: 20px; 
+        }
+        .grid { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); 
+            gap: 20px; 
+            margin-bottom: 20px;
+        }
+        .card {
+            background: rgba(30, 41, 59, 0.8);
+            border-radius: 15px;
+            padding: 20px;
+            border: 1px solid #334155;
+            transition: transform 0.3s ease;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            border-color: #60a5fa;
+        }
+        .card h3 {
+            color: #60a5fa;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #334155;
+            padding-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .stat { margin: 10px 0; }
+        .stat-value { 
+            font-size: 1.8em; 
+            font-weight: bold;
+            color: #f8fafc;
+        }
+        .stat-label { 
+            color: #94a3b8; 
+            font-size: 0.9em;
+        }
+        .profit-positive { color: #10b981; }
+        .profit-negative { color: #ef4444; }
+        .controls { 
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.9em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .btn-start { background: #10b981; color: white; }
+        .btn-stop { background: #ef4444; color: white; }
+        .btn-emergency { background: #dc2626; color: white; }
+        .btn-settings { background: #6b7280; color: white; }
+        .btn-logout { background: #374151; color: white; }
+        .btn:hover { opacity: 0.9; transform: scale(1.05); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .trade-list { max-height: 400px; overflow-y: auto; }
+        .trade-item {
+            background: rgba(51, 65, 85, 0.6);
+            margin: 8px 0;
+            padding: 12px;
+            border-radius: 8px;
+            border-left: 4px solid #60a5fa;
+        }
+        .trade-buy { border-left-color: #10b981; }
+        .trade-sell { border-left-color: #ef4444; }
+        .chart-container {
+            background: rgba(30, 41, 59, 0.8);
+            border-radius: 15px;
+            padding: 20px;
+            margin: 20px 0;
+            border: 1px solid #334155;
+        }
+        .alert {
+            padding: 15px;
+            border-radius: 8px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        .alert-emergency {
+            background: #dc2626;
+            color: white;
+            animation: pulse 1s infinite;
+        }
+        .alert-info {
+            background: #3b82f6;
+            color: white;
+        }
+        .last-update {
+            text-align: right;
+            color: #64748b;
+            font-size: 0.8em;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🤖 Homma AI Trading Dashboard</h1>
+        <div class="user-info">
+            <div class="status-badge" id="statusBadge">Loading...</div>
+            <button class="btn btn-settings" onclick="showSettings()">Settings</button>
+            <button class="btn btn-logout" onclick="logout()">Logout</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div id="alertContainer"></div>
+
+        <div class="controls">
+            <button class="btn btn-start" onclick="controlBot('start')" id="btnStart">▶ Start Bot</button>
+            <button class="btn btn-stop" onclick="controlBot('stop')" id="btnStop">⏹ Stop Bot</button>
+            <button class="btn btn-emergency" onclick="controlBot('emergency_stop')" id="btnEmergency">🛑 Emergency Stop</button>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h3>📊 Trading Stats</h3>
+                <div class="stat">
+                    <div class="stat-label">Current Balance</div>
+                    <div class="stat-value" id="balance">.00</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Total Trades</div>
+                    <div class="stat-value" id="totalTrades">0</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Total Profit</div>
+                    <div class="stat-value" id="totalProfit">.00</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Current Cycle</div>
+                    <div class="stat-value" id="currentCycle">0</div>
+                </div>
+                <div class="last-update" id="lastUpdate">Last update: Never</div>
+            </div>
+
+            <div class="card">
+                <h3>🎯 Market Info</h3>
+                <div class="stat">
+                    <div class="stat-label">Trading Pair</div>
+                    <div class="stat-value" id="symbol">BTC/USDT</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Timeframe</div>
+                    <div class="stat-value" id="timeframe">5m</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Bot Mode</div>
+                    <div class="stat-value" id="botMode">Paper Trading</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Risk per Trade</div>
+                    <div class="stat-value" id="riskPerTrade">1%</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>📈 Performance</h3>
+                <div class="stat">
+                    <div class="stat-label">Today</div>
+                    <div class="stat-value profit-positive" id="todayPerformance">+0.0%</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">This Week</div>
+                    <div class="stat-value profit-positive" id="weekPerformance">+0.0%</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">This Month</div>
+                    <div class="stat-value profit-positive" id="monthPerformance">+0.0%</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">Win Rate</div>
+                    <div class="stat-value" id="winRate">0%</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h3>📋 Recent Trades</h3>
+                <div class="trade-list" id="tradeList">
+                    <div class="trade-item">No trades yet</div>
+                </div>
+            </div>
+
+            <div class="card" style="grid-column: span 2;">
+                <h3>📊 Performance Chart</h3>
+                <div style="height: 300px;">
+                    <canvas id="performanceChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let performanceChart;
+        let currentStatus = 'stopped';
+
+        // Initialize Socket.io connection
+        function initSocket() {
+            socket = io();
+            
+            socket.on('connect', function() {
+                console.log('Connected to dashboard server');
+                showAlert('Connected to dashboard', 'info');
+            });
+            
+            socket.on('disconnect', function() {
+                console.log('Disconnected from server');
+                showAlert('Disconnected from server', 'info');
+            });
+            
+            socket.on('bot_status', function(data) {
+                updateBotStatus(data.status);
+            });
+            
+            socket.on('update', function(data) {
+                updateDashboard(data);
+            });
+            
+            socket.on('alert', function(data) {
+                showAlert(data.message, data.type);
+            });
+        }
+
+        function updateBotStatus(status) {
+            currentStatus = status;
+            const statusBadge = document.getElementById('statusBadge');
+            statusBadge.textContent = status.toUpperCase().replace('_', ' ');
+            statusBadge.className = 'status-badge status-' + status;
+            
+            // Update button states
+            document.getElementById('btnStart').disabled = status === 'running';
+            document.getElementById('btnStop').disabled = status === 'stopped';
+        }
+
+        function updateDashboard(data) {
+            // Update basic info
+            document.getElementById('balance').textContent = '$' + (data.balance || 0).toFixed(2);
+            document.getElementById('totalTrades').textContent = data.total_trades || 0;
+            document.getElementById('totalProfit').textContent = '$' + (data.total_profit || 0).toFixed(2);
+            document.getElementById('currentCycle').textContent = data.current_cycle || 0;
+            document.getElementById('symbol').textContent = data.symbol || 'BTC/USDT';
+            document.getElementById('timeframe').textContent = data.timeframe || '5m';
+            document.getElementById('botMode').textContent = data.paper_trading ? 'Paper Trading' : 'Live Trading';
+            
+            // Update last update time
+            const now = new Date();
+            document.getElementById('lastUpdate').textContent = 'Last update: ' + now.toLocaleTimeString();
+            
+            // Update trades
+            const tradeList = document.getElementById('tradeList');
+            if (data.trade_history && data.trade_history.length > 0) {
+                tradeList.innerHTML = data.trade_history.map(trade => 
+                    <div class="trade-item ">
+                        <strong></strong>  <br>
+                        Entry: Green{(trade.entry_price || 0).toFixed(2)} | PnL: Green{(trade.pnl || 0).toFixed(2)}<br>
+                        Pattern:  (%)
+                    </div>
+                ).join('');
+            } else {
+                tradeList.innerHTML = '<div class="trade-item">No trades yet</div>';
+            }
+            
+            // Update status if provided
+            if (data.status) {
+                updateBotStatus(data.status);
+            }
+        }
+
+        async function controlBot(action) {
+            try {
+                const response = await fetch('/api/controls/' + action, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const result = await response.json();
+                showAlert(result.message, result.status);
+            } catch (error) {
+                showAlert('Error controlling bot: ' + error.message, 'error');
+            }
+        }
+
+        function showAlert(message, type = 'info') {
+            const alertContainer = document.getElementById('alertContainer');
+            const alertClass = type === 'emergency' ? 'alert-emergency' : 'alert-info';
+            
+            const alert = document.createElement('div');
+            alert.className = lert ;
+            alert.textContent = message;
+            
+            alertContainer.appendChild(alert);
+            
+            // Auto remove after 5 seconds
+            setTimeout(() => {
+                if (alert.parentNode) {
+                    alert.parentNode.removeChild(alert);
+                }
+            }, 5000);
+        }
+
+        function showSettings() {
+            alert('Settings feature coming soon!');
+        }
+
+        function logout() {
+            window.location.href = '/logout';
+        }
+
+        // Initialize chart
+        function initChart() {
+            const ctx = document.getElementById('performanceChart').getContext('2d');
+            performanceChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Balance',
+                        data: [],
+                        borderColor: '#60a5fa',
+                        backgroundColor: 'rgba(96, 165, 250, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            ticks: { color: '#94a3b8' }
+                        },
+                        x: {
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            ticks: { color: '#94a3b8' }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Load initial data
+        async function loadInitialData() {
+            try {
+                const response = await fetch('/api/status');
+                const data = await response.json();
+                updateDashboard(data);
+            } catch (error) {
+                console.error('Error loading initial data:', error);
+            }
+        }
+
+        // Initialize everything when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            initSocket();
+            initChart();
+            loadInitialData();
+            
+            // Load performance data
+            fetch('/api/performance')
+                .then(response => response.json())
+                .then(data => {
+                    if (performanceChart && data.labels) {
+                        performanceChart.data.labels = data.labels;
+                        performanceChart.data.datasets[0].data = data.balance || data.profit;
+                        performanceChart.update();
+                    }
+                });
+        });
+    </script>
+</body>
+</html>

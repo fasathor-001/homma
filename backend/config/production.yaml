@@ -1,0 +1,5 @@
+production:
+  environment: production
+  first_run: '2025-11-15T23:43:47.101445'
+  setup_complete: true
+  version: 1.0.0

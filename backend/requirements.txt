@@ -1,0 +1,16 @@
+﻿# API & Web Framework
+flask==2.3.3
+flask-socketio==5.3.6
+flask-cors==4.0.0
+python-socketio==5.8.0
+gunicorn==21.2.0
+
+# API Security
+pyjwt==2.8.0
+cryptography==41.0.4
+bcrypt==4.0.1
+
+# Data Handling
+pandas==2.0.3
+numpy==1.24.3
+requests==2.31.0

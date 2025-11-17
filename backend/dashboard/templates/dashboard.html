@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Homma AI Trading - Production Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        .gradient-bg {
+            background: linear-gradient(135deg, #1e3a8a 0%, #0ea5e9 100%);
+        }
+        .stats-card {
+            backdrop-filter: blur(10px);
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .alert-success { border-left: 4px solid #10b981; }
+        .alert-warning { border-left: 4px solid #f59e0b; }
+        .alert-error { border-left: 4px solid #ef4444; }
+        .alert-info { border-left: 4px solid #3b82f6; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white">
+    <!-- Navigation Header -->
+    <nav class="gradient-bg shadow-lg sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center py-4">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-white p-2 rounded-lg">
+                        <i class="fas fa-robot text-blue-600 text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold">Homma AI Trading</h1>
+                        <p class="text-blue-200 text-sm">Production Dashboard</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center space-x-2 bg-green-900/50 px-3 py-1 rounded-lg border border-green-900/50">
+                        <i class="fas fa-circle text-green-400 text-xs"></i>
+                        <span class="text-sm font-medium" id="status-text">Connected</span>
+                    </div>
+                    <div class="text-sm text-blue-200">
+                        <span id="current-time">Loading...</span>
+                    </div>
+                    <button class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg font-medium transition-colors" id="emergency-stop">
+                        <i class="fas fa-stop-circle mr-2"></i>Emergency Stop
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Dashboard Content -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <!-- Stats Overview -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <!-- Account Balance -->
+            <div class="stats-card rounded-xl p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-400 text-sm">Account Balance</p>
+                        <p class="text-2xl font-bold" id="account-balance">$10,000.00</p>
+                    </div>
+                    <i class="fas fa-wallet text-blue-400 text-xl"></i>
+                </div>
+            </div>
+            
+            <!-- Today's P&L -->
+            <div class="stats-card rounded-xl p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-400 text-sm">Today's P&L</p>
+                        <p class="text-2xl font-bold text-green-400" id="today-pnl">+$0.00</p>
+                    </div>
+                    <i class="fas fa-chart-line text-green-400 text-xl"></i>
+                </div>
+            </div>
+            
+            <!-- Active Trades -->
+            <div class="stats-card rounded-xl p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-400 text-sm">Active Trades</p>
+                        <p class="text-2xl font-bold" id="active-trades">0</p>
+                    </div>
+                    <i class="fas fa-exchange-alt text-yellow-400 text-xl"></i>
+                </div>
+            </div>
+            
+            <!-- Win Rate -->
+            <div class="stats-card rounded-xl p-6">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-400 text-sm">Win Rate</p>
+                        <p class="text-2xl font-bold" id="win-rate">0%</p>
+                    </div>
+                    <i class="fas fa-trophy text-purple-400 text-xl"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts and Data Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+            <!-- Performance Chart -->
+            <div class="stats-card rounded-xl p-6 lg:col-span-2">
+                <h3 class="text-lg font-semibold mb-4">Account Performance</h3>
+                <canvas id="performance-chart" height="250"></canvas>
+            </div>
+            
+            <!-- Recent Alerts -->
+            <div class="stats-card rounded-xl p-6">
+                <h3 class="text-lg font-semibold mb-4">Recent Alerts</h3>
+                <div class="space-y-3 max-h-80 overflow-y-auto" id="recent-alerts">
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-bell-slash text-2xl mb-2"></i>
+                        <p>No alerts</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Trading Controls and Recent Trades -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Trading Controls -->
+            <div class="stats-card rounded-xl p-6">
+                <h3 class="text-lg font-semibold mb-4">Trading Controls</h3>
+                <div class="grid grid-cols-2 gap-4">
+                    <button class="bg-green-600 hover:bg-green-700 py-3 px-4 rounded-lg font-medium transition-colors" id="start-bot">
+                        <i class="fas fa-play mr-2"></i>Start Bot
+                    </button>
+                    <button class="bg-red-600 hover:bg-red-700 py-3 px-4 rounded-lg font-medium transition-colors" id="stop-bot">
+                        <i class="fas fa-stop mr-2"></i>Stop Bot
+                    </button>
+                    <button class="bg-blue-600 hover:bg-blue-700 py-3 px-4 rounded-lg font-medium transition-colors col-span-2" id="restart-bot">
+                        <i class="fas fa-redo mr-2"></i>Restart Bot
+                    </button>
+                </div>
+                
+                <div class="mt-6 pt-6 border-t border-gray-700">
+                    <h4 class="font-medium mb-3">Risk Settings</h4>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">Max Risk/Trade:</span>
+                            <span>1%</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">Max Daily Loss:</span>
+                            <span>5%</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">Min Confidence:</span>
+                            <span>60%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Recent Trades -->
+            <div class="stats-card rounded-xl p-6">
+                <h3 class="text-lg font-semibold mb-4">Recent Trades</h3>
+                <div class="space-y-3 max-h-80 overflow-y-auto" id="recent-trades">
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-exchange-alt text-2xl mb-2"></i>
+                        <p>No trades yet</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- System Status -->
+        <div class="mt-8 stats-card rounded-xl p-6">
+            <h3 class="text-lg font-semibold mb-4">System Status</h3>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="system-status">
+                <div class="text-center p-4 bg-gray-800 rounded-lg">
+                    <i class="fas fa-microchip text-blue-400 text-xl mb-2"></i>
+                    <p class="text-sm text-gray-400">CPU Usage</p>
+                    <p class="text-lg font-semibold" id="cpu-usage">0%</p>
+                </div>
+                <div class="text-center p-4 bg-gray-800 rounded-lg">
+                    <i class="fas fa-memory text-green-400 text-xl mb-2"></i>
+                    <p class="text-sm text-gray-400">Memory</p>
+                    <p class="text-lg font-semibold" id="memory-usage">0%</p>
+                </div>
+                <div class="text-center p-4 bg-gray-800 rounded-lg">
+                    <i class="fas fa-hard-drive text-yellow-400 text-xl mb-2"></i>
+                    <p class="text-sm text-gray-400">Disk</p>
+                    <p class="text-lg font-semibold" id="disk-usage">0%</p>
+                </div>
+                <div class="text-center p-4 bg-gray-800 rounded-lg">
+                    <i class="fas fa-clock text-purple-400 text-xl mb-2"></i>
+                    <p class="text-sm text-gray-400">Uptime</p>
+                    <p class="text-lg font-semibold" id="system-uptime">0s</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript -->
+    <script src="/static/js/dashboard.js"></script>
+</body>
+</html>
